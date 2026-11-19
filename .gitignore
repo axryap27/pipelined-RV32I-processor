@@ -1,0 +1,16 @@
+# simulator build output
+single
+single_test_sim
+*_lab3
+!*_lab3.v
+
+# simulation outputs (regenerated on every run)
+trace.txt
+*.vcd
+mem_out.hex
+regs_out.hex
+
+# OS / editor / python junk
+.DS_Store
+__pycache__/
+.vscode/pipeline
