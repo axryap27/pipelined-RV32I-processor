@@ -11,6 +11,8 @@
 `define OPCODE_BRANCH     7'b1100011
 `define OPCODE_LOAD       7'b0000011
 `define OPCODE_STORE      7'b0100011
+`define OPCODE_LUI         7'b0110111
+`define OPCODE_AUIPC       7'b0010111
 `define NOP_INST          32'h00000013
 `define FUNC_ADD          3'b000
 `define AUX_FUNC_ADD      7'b0000000
@@ -89,13 +91,58 @@ module PipelinedCPU(halt, clk, rst);
 
    wire [`WORD_WIDTH-1:0] id_rdata1, id_rdata2;
 
-   // Baseline decode supports R-type ADD/SUB and NOP (addi x0, x0, 0 = 32'h00000013)
-   // TODO: Extend decode and fault detection to full RV32I + alignment checks
-   wire id_is_r_addsub = (id_opcode == `OPCODE_COMPUTE) && (id_funct3 == `FUNC_ADD) &&
-                         ((id_funct7 == `AUX_FUNC_ADD) || (id_funct7 == `AUX_FUNC_SUB));
-   wire id_is_nop      = (id_inst == `NOP_INST);
-   wire id_reg_write   = id_is_r_addsub;
-   wire id_use_imm     = id_is_nop;
+   //
+   //Type flags
+   wire id_is_rtype = (id_opcode == `OPCODE_COMPUTE); 
+   wire id_is_itype = (id_opcode == `OPCODE_IMM);
+   wire id_is_store = (id_opcode == `OPCODE_STORE);
+   wire id_is_load = (id_opcode == `OPCODE_LOAD);
+   wire id_is_lui = (id_opcode == `OPCODE_LUI);
+   wire id_is_auipc = (id_opcode == `OPCODE_AUIPC);
+
+   //
+   // Immediates
+
+   //Immediate Signed
+   wire [`WORD_WIDTH-1:0] id_imm_s = {{20{id_inst[31]}}, id_inst[31:25], id_inst[11:7]};
+   // LUI (Load Upper Immediate) & AUIPC (Add Upper Immediate to PC)
+   wire[`WORD_WIDTH-1:0] id_imm_u = {id_inst[31:12],12'b0};
+
+   //
+   //Valid signals from lab3
+   wire store_valid = (funct3 < 3'b011);
+   wire load_valid = (funct3 != 3'b011 && funct3 != 3'b110 && funct3 != 3'b111);
+
+   // Valid wire MUX logic
+   //simplified logic from lab3
+   wire rtype_valid =  ((funct7 == 7'b0000000) || (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)));
+   wire itype_valid =  ((funct3[1:0] != 2'b01) || (funct7 == 7'b0000000) || (funct7 == 7'b0100000 && funct3 == 3'b101));
+
+   //
+   // Invalid operations
+
+   wire id_invalid_op = !(is_rtype && rtype_valid || is_itype && itype_valid || is_store && store_valid || is_load && load_valid 
+                        || is_lui || is_auipc);
+   
+   wire id_fault = id_valid && id_invalid_op;
+
+   //
+   //
+   wire id_reg_write = (id_rtype_valid || id_itype_valid || || id_is_load || id_is_auipc || id_is_lui);
+   wire id_use_imm = id_itype_valid;
+   wire id_mem_write = id_is_store;
+   wire id_mem_read = id_is_load;
+
+
+
+
+   // // Baseline decode supports R-type ADD/SUB and NOP (addi x0, x0, 0 = 32'h00000013)
+   // // TODO: Extend decode and fault detection to full RV32I + alignment checks
+   // wire id_is_r_addsub = (id_opcode == `OPCODE_COMPUTE) && (id_funct3 == `FUNC_ADD) &&
+   //                       ((id_funct7 == `AUX_FUNC_ADD) || (id_funct7 == `AUX_FUNC_SUB));
+   // wire id_is_nop      = (id_inst == `NOP_INST);
+   // wire id_reg_write   = id_is_r_addsub;
+   // wire id_use_imm     = id_is_nop;
 
    // ID/EX Pipeline Register
    wire                   ex_valid;

@@ -137,7 +137,7 @@ module SingleCycleCPU(halt, clk, rst);
 
    // Valid wire MUX logic
    //simplified logic
-   assign rtype_valid =  ((funct7 == 7'b0000000) || (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)));
+   wire id_rtype_valid =  ((funct7 == 7'b0000000) || (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)));
    
    //full mapping for reference
    // (funct3 == 3'b000 && (funct7 == 7'b0000000 || funct7 == 7'b0100000)) ||  // add/sub
@@ -150,7 +150,7 @@ module SingleCycleCPU(halt, clk, rst);
    //                (funct3 == 3'b111 && (funct7 == 7'b0000000));                            // and
 
    //simplified logic
-   assign itype_valid =  ((funct3[1:0] != 2'b01) || (funct7 == 7'b0000000) || (funct7 == 7'b0100000 && funct3 == 3'b101));
+   wire id_itype_valid =  ((funct3[1:0] != 2'b01) || (funct7 == 7'b0000000) || (funct7 == 7'b0100000 && funct3 == 3'b101));
    
    //full mapping
    // (funct3 == 3'b000) ||                                                    // addi
