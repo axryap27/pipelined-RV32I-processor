@@ -9,8 +9,8 @@ trace.txt
 *.vcd
 mem_out.hex
 regs_out.hex
+pipeline
 
 # OS / editor / python junk
 .DS_Store
 __pycache__/
-.vscode/pipeline
