@@ -1,6 +1,7 @@
 // Template for Northwestern - CompEng 361 - Lab4
-// Groupname:
-// NetIDs:
+// Groupname: 11
+// Names: Aary Patel & Manash Dugar
+// NetIDs: lxk9828   & 
 // Compile: iverilog -o pipeline template_lab4.v lab4_tb.v
 
 // Some useful defines...please add your own
@@ -121,7 +122,7 @@ module PipelinedCPU(halt, clk, rst);
    //
    // Invalid operations
 
-   wire id_invalid_op = !(id_is_rtype && id_rtype_valid || id_is_itype && id_itype_valid || id_is_store && store_valid || id_is_load && load_valid 
+   wire id_invalid_op = !(id_is_rtype && id_rtype_valid || id_is_itype && id_itype_valid || id_is_store && id_store_valid || id_is_load && id_load_valid 
                         || id_is_lui || id_is_auipc);
    
    wire id_fault = id_valid && id_invalid_op;
@@ -144,7 +145,9 @@ module PipelinedCPU(halt, clk, rst);
    // wire id_reg_write   = id_is_r_addsub;
    // wire id_use_imm     = id_is_nop;
 
+   // -----------------------------------
    // ID/EX Pipeline Register
+   // -----------------------------------
    wire                   ex_valid;
    wire [`WORD_WIDTH-1:0] ex_pc, ex_rdata1, ex_rdata2, ex_imm_i;
    wire [6:0]             ex_opcode;
@@ -152,12 +155,24 @@ module PipelinedCPU(halt, clk, rst);
    wire [2:0]             ex_funct3;
    wire [6:0]             ex_funct7;
    wire                   ex_reg_write, ex_use_imm;
+   //added, used by EX for various logic & controlling, both inputs & outputs (temp mem vars)
+   wire [`WORD_WIDTH:0]   ex_imm_s;       //store address
+   wire [`WORD_WIDTH:0]   ex_imm_u;       //lui/auipc
+   wire                   ex_is_rtype;    //aluAux gating
+   wire                   ex_is_lui;      //res select
+   wire                   ex_is_auipc;    //res select
+   wire                   ex_mem_read;    //addy select, milestone B needs this for load-use hazard??
+   wire                   ex_mem_write;   //addy select, carried onto mem
+   wire                   ex_fault;       //carried to WB for halt
 
-   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2), .init(153'd0)) ID_EX (
+
+   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2 + 31 + 31 + 6), .init(223'd0)) ID_EX (
       .Din({id_valid, id_pc, id_rdata1, id_rdata2, id_imm_i, id_opcode, id_rd, id_funct3, id_funct7,
-            id_reg_write, id_use_imm}),
+            id_reg_write, id_use_imm, id_imm_s, id_imm_u, id_is_rtype, id_is_lui, id_is_auipc, id_mem_read, 
+            id_mem_write, id_fault}),
       .Qout({ex_valid, ex_pc, ex_rdata1, ex_rdata2, ex_imm_i, ex_opcode, ex_rd, ex_funct3, ex_funct7,
-             ex_reg_write, ex_use_imm}),
+             ex_reg_write, ex_use_imm, ex_imm_s, ex_imm_u, ex_is_rtype, ex_is_lui, ex_is_auipc, ex_mem_read, 
+             ex_mem_write, ex_fault}),
       .WE(~stall_ex),
       .Squash(squash_id_ex),
       .CLK(clk),
