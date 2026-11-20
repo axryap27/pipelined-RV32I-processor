@@ -156,8 +156,8 @@ module PipelinedCPU(halt, clk, rst);
    wire [6:0]             ex_funct7;
    wire                   ex_reg_write, ex_use_imm;
    //added, used by EX for various logic & controlling, both inputs & outputs (temp mem vars)
-   wire [`WORD_WIDTH:0]   ex_imm_s;       //store address
-   wire [`WORD_WIDTH:0]   ex_imm_u;       //lui/auipc
+   wire [`WORD_WIDTH-1:0] ex_imm_s;       //store address
+   wire [`WORD_WIDTH-1:0] ex_imm_u;       //lui/auipc
    wire                   ex_is_rtype;    //aluAux gating
    wire                   ex_is_lui;      //res select
    wire                   ex_is_auipc;    //res select
@@ -166,7 +166,7 @@ module PipelinedCPU(halt, clk, rst);
    wire                   ex_fault;       //carried to WB for halt
 
 
-   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2 + 31 + 31 + 6), .init(223'd0)) ID_EX (
+   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2 + 32 + 32 + 6), .init(223'd0)) ID_EX (
       .Din({id_valid, id_pc, id_rdata1, id_rdata2, id_imm_i, id_opcode, id_rd, id_funct3, id_funct7,
             id_reg_write, id_use_imm, id_imm_s, id_imm_u, id_is_rtype, id_is_lui, id_is_auipc, id_mem_read, 
             id_mem_write, id_fault}),
