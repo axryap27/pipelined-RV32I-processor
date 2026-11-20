@@ -221,7 +221,7 @@ module PipelinedCPU(halt, clk, rst);
 
    PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 3), .init(123'd0)) EX_MEM (
       .Din({ex_valid, ex_pc, ex_result, ex_rdata2, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault}),
-      .Qout({mem_valid, mem_pc, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_addr, mem_result, mem_mem_read, mem_mem_write, mem_fault}),
+      .Qout({mem_valid, mem_pc, mem_result, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_mem_write, mem_fault}),
       .WE(1'b1),
       .Squash(squash_ex_mem),
       .CLK(clk),
