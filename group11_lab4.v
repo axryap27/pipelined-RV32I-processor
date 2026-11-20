@@ -110,8 +110,8 @@ module PipelinedCPU(halt, clk, rst);
 
    //
    //Valid signals from lab3
-   wire store_valid = (funct3 < 3'b011);
-   wire load_valid = (funct3 != 3'b011 && funct3 != 3'b110 && funct3 != 3'b111);
+   wire store_valid = (id_funct3 < 3'b011);
+   wire load_valid = (id_funct3 != 3'b011 && id_funct3 != 3'b110 && id_funct3 != 3'b111);
 
    // Valid wire MUX logic
    //simplified logic from lab3
