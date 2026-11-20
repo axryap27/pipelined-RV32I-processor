@@ -215,6 +215,9 @@ module PipelinedCPU(halt, clk, rst);
    wire [2:0]             mem_funct3;
    wire [6:0]             mem_funct7;
    wire                   mem_reg_write;
+   wire                   mem_mem_read;
+   wire                   mem_mem_write;
+   wire                   mem_fault;
    //values passed along to 
    wire [`WORD_WIDTH-1:0] mem_result;
    wire [`WORD_WIDTH-1:0] mem_addr;
