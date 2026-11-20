@@ -1,6 +1,6 @@
 # CompEng 361 - Lab 4 Student Makefile
 
-CPU ?= template_lab4.v
+CPU ?= group11_lab4.v
 SIM_BIN = pipeline
 
 .PHONY: all test tier-a tier-b sim clean

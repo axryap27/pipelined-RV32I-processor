@@ -226,18 +226,59 @@ module PipelinedCPU(halt, clk, rst);
 endmodule // PipelinedCPU
 
 
-// Incomplete version of Lab2 execution unit
-// You will need to extend it. Feel free to modify the interface also
-module ExecutionUnit(out, opA, opB, func, auxFunc);
-   output [`WORD_WIDTH-1:0] out;
-   input  [`WORD_WIDTH-1:0] opA, opB;
-   input  [2:0]             func;
-   input  [6:0]             auxFunc;
+//
+// ALU from lab2
+module ExecutionUnit(
+		     output [31:0] out,
+		     input [31:0]  opA,
+		     input [31:0]  opB,
+		     input [2:0]   func,
+		     input [6:0]   auxFunc);
 
-   wire [`WORD_WIDTH-1:0] addSub;
+    //add
+    wire [31:0] add = opA + opB;
 
-   // Only supports add and subtract
-   assign addSub = (auxFunc == 7'b0100000) ? (opA - opB) : (opA + opB);
-   assign out    = (func == 3'b000) ? addSub : 32'hXXXXXXXX;
+    //subtract
+    wire [31:0] sub = opA - opB;
+
+    //shift amount: only the lower 5 bits of opB are used
+    wire [4:0] shift = opB[4:0];
+
+    //shift left logical (zero fills from right)
+    wire [31:0] sll = opA << shift;
+
+    //set less than, signed compare, result is 1 or 0
+    wire [31:0] slt = {31'b0, $signed(opA) < $signed(opB)};
+
+    //set less than unsigned, result is 1 or 0
+    wire [31:0] sltu = {31'b0, opA < opB};
+
+    //bitwise xor
+    wire [31:0] xor1 = opA ^ opB;
+
+    //shift right logical (zero fills from the left)
+    wire [31:0] srl = opA >> shift;
+
+    //shift right arithmetic (fills with the sign bit of opA)
+    wire [31:0] sra = $signed(opA) >>> shift;
+
+    //bitwise or
+    wire [31:0] or1 = opA | opB;
+
+    //bitwise and
+    wire [31:0] and1 = opA & opB;
+
+
+
+   //select the result by func; auxFunc[5] picks sub/add and sra/srl
+   assign out = (func == 3'b000) ? (auxFunc[5] ? sub : add) :
+                (func == 3'b001) ? sll :
+                (func == 3'b010) ? slt :
+                (func == 3'b011) ? sltu :
+                (func == 3'b100) ? xor1 :
+                (func == 3'b101) ? (auxFunc[5] ? sra : srl) :
+                (func == 3'b110) ? or1 : and1;
+
+
 
 endmodule // ExecutionUnit
