@@ -115,21 +115,21 @@ module PipelinedCPU(halt, clk, rst);
 
    // Valid wire MUX logic
    //simplified logic from lab3
-   wire rtype_valid =  ((funct7 == 7'b0000000) || (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)));
-   wire itype_valid =  ((funct3[1:0] != 2'b01) || (funct7 == 7'b0000000) || (funct7 == 7'b0100000 && funct3 == 3'b101));
+   wire id_rtype_valid =  ((id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && (id_funct3 == 3'b000 || id_funct3 == 3'b101)));
+   wire id_itype_valid =  ((id_funct3[1:0] != 2'b01) || (id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && id_funct3 == 3'b101));
 
    //
    // Invalid operations
 
-   wire id_invalid_op = !(is_rtype && rtype_valid || is_itype && itype_valid || is_store && store_valid || is_load && load_valid 
-                        || is_lui || is_auipc);
+   wire id_invalid_op = !(id_is_rtype && id_rtype_valid || id_is_itype && id_itype_valid || id_is_store && store_valid || id_is_load && load_valid 
+                        || id_is_lui || id_is_auipc);
    
    wire id_fault = id_valid && id_invalid_op;
 
    //
    //
-   wire id_reg_write = (id_rtype_valid || id_itype_valid || || id_is_load || id_is_auipc || id_is_lui);
-   wire id_use_imm = id_itype_valid;
+   wire id_reg_write = (id_is_rtype || id_is_itype || id_is_load || id_is_auipc || id_is_lui);
+   wire id_use_imm = id_is_itype;
    wire id_mem_write = id_is_store;
    wire id_mem_read = id_is_load;
 
