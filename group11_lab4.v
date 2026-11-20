@@ -185,8 +185,17 @@ module PipelinedCPU(halt, clk, rst);
    // TODO: Add EX/MEM and MEM/WB forwarding muxes for ex_opA and ex_opB
    wire [`WORD_WIDTH-1:0] ex_opA      = ex_rdata1;
    wire [`WORD_WIDTH-1:0] ex_opB      = ex_use_imm ? ex_imm_i : ex_rdata2;
-   wire [6:0]             ex_aux_func = ex_use_imm ? `AUX_FUNC_ADD : ex_funct7;
+   wire [6:0]             ex_aux_func = (ex_is_rtype || ex_funct3 == 3'b101) ? ex_funct7 : 7'b0;
    wire [`WORD_WIDTH-1:0] ex_alu_out;
+   wire [`WORD_WIDTH-1:0] ex_addr;     //address for loads and stores
+   wire [`WORD_WIDTH-1:0] ex_result;
+
+   // Address for loads and stores, if its mem_write high its a store else load
+   assign ex_addr = ex_rdata1 + (ex_mem_write ? ex_imm_s : ex_imm_i);
+   assign ex_result = (ex_mem_read || ex_mem_write) ? ex_addr :
+                                        ex_is_lui   ? ex_imm_u :
+                                        ex_is_auipc ? ex_pc + ex_imm_u :
+                                        ex_alu_out;
 
    ExecutionUnit EU (
       .out(ex_alu_out),
@@ -196,18 +205,22 @@ module PipelinedCPU(halt, clk, rst);
       .auxFunc(ex_aux_func)
    );
 
+   // --------------------------------------------------------
    // EX/MEM Pipeline Register (MEM never stalls: WE is tied to 1'b1)
+   // --------------------------------------------------------
    wire                   mem_valid;
    wire [`WORD_WIDTH-1:0] mem_pc, mem_alu_out, mem_store_data;
    wire [6:0]             mem_opcode;
    wire [4:0]             mem_rd;
    wire [2:0]             mem_funct3;
    wire [6:0]             mem_funct7;
-   wire                   mem_reg_write;
+   wire [`WORD_WIDTH-1:0] mem_reg_write;
+   //values passed along to 
+   wire [`WORD_WIDTH-1:0] mem_alu_out, mem_result;
 
-   PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1), .init(120'd0)) EX_MEM (
-      .Din({ex_valid, ex_pc, ex_alu_out, ex_rdata2, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write}),
-      .Qout({mem_valid, mem_pc, mem_alu_out, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write}),
+   PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 32 + 32), .init(184'd0)) EX_MEM (
+      .Din({ex_valid, ex_pc, ex_alu_out, ex_rdata2, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_addr, ex_result}),
+      .Qout({mem_valid, mem_pc, mem_alu_out, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_addr, mem_result}),
       .WE(1'b1),
       .Squash(squash_ex_mem),
       .CLK(clk),
