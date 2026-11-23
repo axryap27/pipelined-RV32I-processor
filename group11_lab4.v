@@ -209,7 +209,7 @@ module PipelinedCPU(halt, clk, rst);
    // EX/MEM Pipeline Register (MEM never stalls: WE is tied to 1'b1)
    // --------------------------------------------------------
    wire                   mem_valid;
-   wire [`WORD_WIDTH-1:0] mem_pc, mem_alu_out, mem_store_data;
+   wire [`WORD_WIDTH-1:0] mem_pc, mem_store_data;
    wire [6:0]             mem_opcode;
    wire [4:0]             mem_rd;
    wire [2:0]             mem_funct3;
@@ -220,7 +220,6 @@ module PipelinedCPU(halt, clk, rst);
    wire                   mem_fault;
    //values passed along to 
    wire [`WORD_WIDTH-1:0] mem_result;
-   wire [`WORD_WIDTH-1:0] mem_addr;
 
    PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 3), .init(123'd0)) EX_MEM (
       .Din({ex_valid, ex_pc, ex_result, ex_rdata2, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault}),
@@ -234,12 +233,14 @@ module PipelinedCPU(halt, clk, rst);
    // -----------------------------------------------------------------------
    // Stage 4: Memory (MEM)
    // -----------------------------------------------------------------------
-   wire [`WORD_WIDTH-1:0] DataAddr  = mem_alu_out;
+   wire [`WORD_WIDTH-1:0] DataAddr  = mem_result;
    wire [`WORD_WIDTH-1:0] StoreData = mem_store_data;
    wire [`WORD_WIDTH-1:0] DataWord;
-   wire [1:0]             MemSize   = `SIZE_WORD;
-   wire                   MemWrEn   = 1'b0; // TODO: Enable for valid stores when not halting/faulting
-
+   wire [1:0]             MemSize   = mem_funct3[1:0];
+   wire                   mem_misaligned = (mem_mem_read || mem_mem_write) &&
+                                            (MemSize == `SIZE_WORD && DataAddr[1:0] != 2'b00 || MemSize == `SIZE_HWORD && DataAddr[1:0] != 1'b0);
+   //write enable is high when mem is valid, we are writing (via store), not misaligned or faulted and no halting
+   wire                   MemWrEn   = mem_valid && mem_mem_write && !mem_misaligned && !mem_fault && !halt;
    // MEM/WB Pipeline Register (WB never stalls: WE is tied to 1'b1)
    wire                   wb_valid;
    wire [`WORD_WIDTH-1:0] wb_pc, wb_result;
@@ -248,9 +249,10 @@ module PipelinedCPU(halt, clk, rst);
    wire [2:0]             wb_funct3;
    wire [6:0]             wb_funct7;
    wire                   wb_reg_write;
+   wire                   mem_fault_any = (mem_fault || mem_misaligned);
 
    PipeReg #(.width(1 + 32 + 32 + 7 + 5 + 3 + 7 + 1), .init(88'd0)) MEM_WB (
-      .Din({mem_valid, mem_pc, mem_alu_out, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write}),
+      .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write}),
       .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write}),
       .WE(1'b1),
       .Squash(squash_mem_wb),
