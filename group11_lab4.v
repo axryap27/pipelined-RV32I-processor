@@ -21,6 +21,8 @@
 `define SIZE_BYTE         2'b00
 `define SIZE_HWORD        2'b01
 `define SIZE_WORD         2'b10
+`define X0_REGISTER       5'b00000
+
 
 module PipelinedCPU(halt, clk, rst);
    output halt;
@@ -45,13 +47,13 @@ module PipelinedCPU(halt, clk, rst);
    //       branch/jump flush, and precise-exception squash logic.
    // -----------------------------------------------------------------------
 
-   wire load_use = load_use_ex || load_use_mem;
-   wire stall_if      = load_use; // TODO: stall PC update on load-use hazard
-   wire stall_id      = load_use; // TODO: hold IF/ID on load-use hazard
+
+   wire stall_if      = ex_load_use; // TODO: stall PC update on load-use hazard
+   wire stall_id      = ex_load_use; // TODO: hold IF/ID on load-use hazard
    
    wire squash_if_id  = 1'b0; // TODO: flush IF/ID on taken branch/jump
    wire stall_ex      = 1'b0; // TODO: keep 1'b0 (EX does not stall in standard RV32I)
-   wire squash_id_ex  = load_use; // TODO: insert bubble into ID/EX on load-use hazard or branch flush
+   wire squash_id_ex  = ex_load_use; // TODO: insert bubble into ID/EX on load-use hazard or branch flush
    wire squash_ex_mem = 1'b0; // TODO: squash EX/MEM on exception if needed
    wire squash_mem_wb = 1'b0; // TODO: squash MEM/WB on exception if needed
 
@@ -192,10 +194,10 @@ module PipelinedCPU(halt, clk, rst);
    // TODO: Add EX/MEM and MEM/WB forwarding muxes for ex_opA and ex_opB
    
    wire [`WORD_WIDTH-1:0] ex_opA      = mem_fwd1? mem_result: 
-                                        wb_fwd1?  wb_result: ex_rdata1;
+                                        wb_fwd1?  wb_rf_wdata: ex_rdata1;
    wire [`WORD_WIDTH-1:0] ex_opB      = ex_use_imm ? ex_imm_i : 
                                         mem_fwd2?    mem_result : 
-                                        wb_fwd2?     wb_result: ex_rdata2;
+                                        wb_fwd2?     wb_rf_wdata: ex_rdata2;
    wire [6:0]             ex_aux_func = (ex_is_rtype || ex_funct3 == 3'b101) ? ex_funct7 : 7'b0;
    wire [`WORD_WIDTH-1:0] ex_alu_out;
    wire [`WORD_WIDTH-1:0] ex_addr;     //address for loads and stores
@@ -218,17 +220,17 @@ module PipelinedCPU(halt, clk, rst);
    );
 
    // Load Use
-   wire load_use_ex =  ex_valid && id_valid && ex_mem_read && ((id_use_rs1 && ex_rd == id_rs1) || 
-                                                               (id_use_rs2 && ex_rd == id_rs2));
+   wire ex_load_use =  ex_valid && id_valid && ex_mem_read && ((id_use_rs1 && ex_rd == id_rs1) || 
+                                                               (id_use_rs2 && ex_rd == id_rs2 && !id_is_store));
 
    // Forwarding
       // ex/mem -> ex
-   wire mem_can_fwd = mem_valid && mem_reg_write && !mem_mem_read;
+   wire mem_can_fwd = mem_valid && mem_reg_write && !mem_mem_read && mem_rd != `X0_REGISTER;
    wire mem_fwd1 = mem_can_fwd && ex_use_rs1 && (mem_rd == ex_rs1);
    wire mem_fwd2 = mem_can_fwd && ex_use_rs2 && (mem_rd == ex_rs2);
 
       // mem/wb -> ex
-   wire wb_can_fwd = wb_rf_wen;
+   wire wb_can_fwd = wb_rf_wen && wb_rd != `X0_REGISTER;
    wire wb_fwd1 = wb_can_fwd && ex_use_rs1 && (wb_rd == ex_rs1);
    wire wb_fwd2 = wb_can_fwd && ex_use_rs2 && (wb_rd == ex_rs2);
 
@@ -246,12 +248,14 @@ module PipelinedCPU(halt, clk, rst);
    wire                   mem_mem_read;
    wire                   mem_mem_write;
    wire                   mem_fault;
+
+   wire[4:0]              mem_rs2;
    //values passed along to 
    wire [`WORD_WIDTH-1:0] mem_result;
 
-   PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 3), .init(123'd0)) EX_MEM (
-      .Din({ex_valid, ex_pc, ex_result, ex_store_data, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault}),
-      .Qout({mem_valid, mem_pc, mem_result, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_mem_write, mem_fault}),
+   PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 3 + 5), .init(128'd0)) EX_MEM (
+      .Din({ex_valid, ex_pc, ex_result, ex_store_data, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault, ex_rs2}),
+      .Qout({mem_valid, mem_pc, mem_result, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_mem_write, mem_fault, mem_rs2}),
       .WE(1'b1),
       .Squash(squash_ex_mem),
       .CLK(clk),
@@ -262,7 +266,7 @@ module PipelinedCPU(halt, clk, rst);
    // Stage 4: Memory (MEM)
    // -----------------------------------------------------------------------
    wire [`WORD_WIDTH-1:0] DataAddr  = mem_result;
-   wire [`WORD_WIDTH-1:0] StoreData = mem_store_data;
+   wire [`WORD_WIDTH-1:0] StoreData = wb_mem_fwd? wb_rf_wdata: mem_store_data;
    wire [`WORD_WIDTH-1:0] DataWord;
    wire [1:0]             MemSize   = mem_funct3[1:0];
    //same core logic as lab3, we either have a mem_read or write (load/store) 
@@ -272,9 +276,8 @@ module PipelinedCPU(halt, clk, rst);
    //write enable is high when mem is valid, we are writing (via store), not misaligned or faulted and no halting
    wire                   MemWrEn   = mem_valid && mem_mem_write && !mem_misaligned && !mem_fault && !halt;
 
-   // Load use
-   wire load_use_mem = mem_valid && id_valid && mem_mem_read && ((id_use_rs1 && mem_rd == id_rs1) || 
-                                                                 (id_use_rs2 && mem_rd == id_rs2));
+   // Forwarding (mem/wb -> store data?)
+   wire wb_mem_fwd = mem_valid && mem_mem_write && wb_rf_wen && wb_rd != `X0_REGISTER && (wb_rd == mem_rs2);
 
    // ------------------------------------------------------------
    // MEM/WB Pipeline Register (WB never stalls: WE is tied to 1'b1)
