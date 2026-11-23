@@ -237,11 +237,16 @@ module PipelinedCPU(halt, clk, rst);
    wire [`WORD_WIDTH-1:0] StoreData = mem_store_data;
    wire [`WORD_WIDTH-1:0] DataWord;
    wire [1:0]             MemSize   = mem_funct3[1:0];
+   //same core logic as lab3, we either have a mem_read or write (load/store) 
+   // then we check the last 2 bytes or byte based on mem size
    wire                   mem_misaligned = (mem_mem_read || mem_mem_write) &&
-                                            (MemSize == `SIZE_WORD && DataAddr[1:0] != 2'b00 || MemSize == `SIZE_HWORD && DataAddr[1:0] != 1'b0);
+                                            (MemSize == `SIZE_WORD && DataAddr[1:0] != 2'b00 || MemSize == `SIZE_HWORD && DataAddr[0] != 1'b0);
    //write enable is high when mem is valid, we are writing (via store), not misaligned or faulted and no halting
    wire                   MemWrEn   = mem_valid && mem_mem_write && !mem_misaligned && !mem_fault && !halt;
+
+   // ------------------------------------------------------------
    // MEM/WB Pipeline Register (WB never stalls: WE is tied to 1'b1)
+   // -------------------------------------------------------------
    wire                   wb_valid;
    wire [`WORD_WIDTH-1:0] wb_pc, wb_result;
    wire [6:0]             wb_opcode;
@@ -249,11 +254,15 @@ module PipelinedCPU(halt, clk, rst);
    wire [2:0]             wb_funct3;
    wire [6:0]             wb_funct7;
    wire                   wb_reg_write;
+   //any fault wire
    wire                   mem_fault_any = (mem_fault || mem_misaligned);
+   wire [`WORD_WIDTH-1:0] wb_data_word;
+   wire                   wb_mem_read;
+   wire                   wb_fault;
 
-   PipeReg #(.width(1 + 32 + 32 + 7 + 5 + 3 + 7 + 1), .init(88'd0)) MEM_WB (
-      .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write}),
-      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write}),
+   PipeReg #(.width(1 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 34), .init(122'd0)) MEM_WB (
+      .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_fault, DataWord}),
+      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write, wb_mem_read, wb_fault, wb_data_word}),
       .WE(1'b1),
       .Squash(squash_mem_wb),
       .CLK(clk),
