@@ -277,11 +277,10 @@ module PipelinedCPU(halt, clk, rst);
    //       (where wb_valid == 0 and wb_opcode == 7'b0000000) do not halt!
    assign                 halt = wb_valid && wb_fault;
    //load logic taken directly from lab3, wire names differ
-   wire                   wb_data_load = (wb_funct3 == 3'b000) ? {{24{wb_data_word[7]}}, wb_data_word[7:0]} :
-                                       (wb_funct3 == 3'b001) ? {{16{wb_data_word[15]}}, wb_data_word[15:0]} :
-                                       (wb_funct3 == 3'b100) ? {24'b0,wb_data_word[7:0]} :
-                                       (wb_funct3 == 3'b101) ? {16'b0, wb_data_word[15:0]} :
-                                       wb_data_word;
+   wire [`WORD_WIDTH-1:0] wb_data_load = (wb_funct3 == 3'b000) ? {{24{wb_data_word[7]}}, wb_data_word[7:0]} :
+                                         (wb_funct3 == 3'b001) ? {{16{wb_data_word[15]}}, wb_data_word[15:0]} :
+                                         (wb_funct3 == 3'b100) ? {24'b0,wb_data_word[7:0]} :
+                                         (wb_funct3 == 3'b101) ? {16'b0, wb_data_word[15:0]} : wb_data_word;
 
    wire                   wb_rf_wen   = wb_valid && wb_reg_write && !halt;
    wire [4:0]             wb_rf_addr  = wb_rd;
