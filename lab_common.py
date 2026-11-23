@@ -274,6 +274,7 @@ def run_suite(
             mem_out = os.path.join(tmpdir, f"{tname}_mem.hex")
 
             sim_cmd = [
+                "vvp",
                 sim_bin,
                 f"+MEM_IN={hex_path}",
                 f"+REGS_IN={regs_in_path}",
@@ -514,6 +515,7 @@ def run_student_cli(cfg: Dict[str, Any], lab_dir: str) -> None:
                     try:
                         subprocess.run(
                             [
+                                "vvp",
                                 sim_bin,
                                 f"+MEM_IN={hex_path}",
                                 f"+REGS_IN={regs_in_path}",
