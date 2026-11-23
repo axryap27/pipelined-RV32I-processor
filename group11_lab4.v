@@ -258,11 +258,11 @@ module PipelinedCPU(halt, clk, rst);
    wire                   mem_fault_any = (mem_fault || mem_misaligned);
    wire [`WORD_WIDTH-1:0] wb_data_word;
    wire                   wb_mem_read;
-   wire                   wb_fault_any;
+   wire                   wb_fault;
 
    PipeReg #(.width(1 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 34), .init(122'd0)) MEM_WB (
       .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_fault_any, DataWord}),
-      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write, wb_mem_read, wb_fault_any, wb_data_word}),
+      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write, wb_mem_read, wb_fault, wb_data_word}),
       .WE(1'b1),
       .Squash(squash_mem_wb),
       .CLK(clk),
@@ -272,18 +272,21 @@ module PipelinedCPU(halt, clk, rst);
    // -----------------------------------------------------------------------
    // Stage 5: Writeback (WB) & Retirement
    // -----------------------------------------------------------------------
-   wire wb_is_r_addsub = (wb_opcode == `OPCODE_COMPUTE) && (wb_funct3 == `FUNC_ADD) &&
-                         ((wb_funct7 == `AUX_FUNC_ADD) || (wb_funct7 == `AUX_FUNC_SUB));
-   wire wb_is_nop      = (wb_opcode == `OPCODE_IMM) && (wb_funct3 == `FUNC_ADD) && (wb_rd == 5'd0);
-   wire wb_invalid_op  = !(wb_is_r_addsub || wb_is_nop);
 
    // NOTE: Fault detection MUST be gated by wb_valid so reset/flushed bubbles
    //       (where wb_valid == 0 and wb_opcode == 7'b0000000) do not halt!
-   assign halt = wb_valid && wb_invalid_op;
+   assign                 halt = wb_valid && wb_fault;
+   //load logic taken directly from lab3, wire names differ
+   wire                   wb_data_load = (wb_funct3 == 3'b000) ? {{24{wb_data_word[7]}}, wb_data_word[7:0]} :
+                                       (wb_funct3 == 3'b001) ? {{16{wb_data_word[15]}}, wb_data_word[15:0]} :
+                                       (wb_funct3 == 3'b100) ? {24'b0,wb_data_word[7:0]} :
+                                       (wb_funct3 == 3'b101) ? {16'b0, wb_data_word[15:0]} :
+                                       wb_data_word;
 
    wire                   wb_rf_wen   = wb_valid && wb_reg_write && !halt;
    wire [4:0]             wb_rf_addr  = wb_rd;
-   wire [`WORD_WIDTH-1:0] wb_rf_wdata = wb_result;
+   //if we need to read memory we load the data else we writeback immediately
+   wire [`WORD_WIDTH-1:0] wb_rf_wdata = wb_mem_read ? wb_data_load : wb_result;
 
    // Required architectural state & retirement instances
    Mem MEM (
