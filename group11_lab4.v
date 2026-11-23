@@ -258,11 +258,11 @@ module PipelinedCPU(halt, clk, rst);
    wire                   mem_fault_any = (mem_fault || mem_misaligned);
    wire [`WORD_WIDTH-1:0] wb_data_word;
    wire                   wb_mem_read;
-   wire                   wb_fault;
+   wire                   wb_fault_any;
 
    PipeReg #(.width(1 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 34), .init(122'd0)) MEM_WB (
-      .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_fault, DataWord}),
-      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write, wb_mem_read, wb_fault, wb_data_word}),
+      .Din({mem_valid, mem_pc, mem_result, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_fault_any, DataWord}),
+      .Qout({wb_valid, wb_pc, wb_result, wb_opcode, wb_rd, wb_funct3, wb_funct7, wb_reg_write, wb_mem_read, wb_fault_any, wb_data_word}),
       .WE(1'b1),
       .Squash(squash_mem_wb),
       .CLK(clk),
