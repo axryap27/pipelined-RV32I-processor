@@ -12,8 +12,10 @@
 `define OPCODE_BRANCH     7'b1100011
 `define OPCODE_LOAD       7'b0000011
 `define OPCODE_STORE      7'b0100011
-`define OPCODE_LUI         7'b0110111
-`define OPCODE_AUIPC       7'b0010111
+`define OPCODE_LUI        7'b0110111
+`define OPCODE_AUIPC      7'b0010111
+`define OPCODE_JAL        7'b1101111
+`define OPCODE_JALR       7'b1100111
 `define NOP_INST          32'h00000013
 `define FUNC_ADD          3'b000
 `define AUX_FUNC_ADD      7'b0000000
@@ -48,12 +50,12 @@ module PipelinedCPU(halt, clk, rst);
    // -----------------------------------------------------------------------
 
 
-   wire stall_if      = ex_load_use; // TODO: stall PC update on load-use hazard
+   wire stall_if      = ex_load_use;
    wire stall_id      = ex_load_use; // TODO: hold IF/ID on load-use hazard
    
-   wire squash_if_id  = 1'b0; // TODO: flush IF/ID on taken branch/jump
-   wire stall_ex      = 1'b0; // TODO: keep 1'b0 (EX does not stall in standard RV32I)
-   wire squash_id_ex  = ex_load_use; // TODO: insert bubble into ID/EX on load-use hazard or branch flush
+   wire squash_if_id  = ex_jal_valid || ex_jalr_valid; // TODO: flush IF/ID on taken branch/jump
+   wire stall_ex      = 1'b0; // TODO: keep 1'b0 (EX does not stall in standard RDV32I)
+   wire squash_id_ex  = ex_load_use || ex_jal_valid || ex_jalr_valid; // TODO: insert bubble into ID/EX on load-use hazard or branch flush
    wire squash_ex_mem = 1'b0; // TODO: squash EX/MEM on exception if needed
    wire squash_mem_wb = 1'b0; // TODO: squash MEM/WB on exception if needed
 
@@ -65,7 +67,11 @@ module PipelinedCPU(halt, clk, rst);
 
    assign if_valid     = 1'b1;
    assign if_pc_plus_4 = if_pc + 32'd4;
-   assign if_npc       = if_pc_plus_4; // TODO: mux in branch/jump targets
+   
+   // TODO: mux in branch/jump targets
+   assign if_npc       = ex_jal_valid && !ex_jal_misaligned  ?       ex_pc_jal: 
+                         ex_jalr_valid && !ex_jalr_misaligned ?       ex_pc_jalr: 
+                         if_pc_plus_4; 
 
    Reg #(.width(`WORD_WIDTH), .init(32'h00000000)) PC_REG (
       .Din(if_npc), .Qout(if_pc), .WE(~stall_if), .CLK(clk), .RST(rst)
@@ -105,16 +111,22 @@ module PipelinedCPU(halt, clk, rst);
    wire id_is_load = (id_opcode == `OPCODE_LOAD);
    wire id_is_lui = (id_opcode == `OPCODE_LUI);
    wire id_is_auipc = (id_opcode == `OPCODE_AUIPC);
+   wire id_is_jal = (id_opcode == `OPCODE_JAL);
+   wire id_is_jalr = (id_opcode == `OPCODE_JALR);
+   wire id_is_branch = (id_opcode == `OPCODE_BRANCH);
+   
 
    //
    // Immediates
+   //
 
    //Immediate Signed
    wire [`WORD_WIDTH-1:0] id_imm_s = {{20{id_inst[31]}}, id_inst[31:25], id_inst[11:7]};
    // LUI (Load Upper Immediate) & AUIPC (Add Upper Immediate to PC)
    wire[`WORD_WIDTH-1:0] id_imm_u = {id_inst[31:12],12'b0};
-
-   //
+   // JAL
+   wire[`WORD_WIDTH-1:0] id_imm_jal = {{12{id_inst[31]}}, id_inst[19:12], id_inst[20], id_inst[30:21], 1'b0};
+   
    //Valid signals from lab3
    wire id_store_valid = (id_funct3 < 3'b011);
    wire id_load_valid = (id_funct3 != 3'b011 && id_funct3 != 3'b110 && id_funct3 != 3'b111);
@@ -124,20 +136,21 @@ module PipelinedCPU(halt, clk, rst);
    wire id_rtype_valid =  ((id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && (id_funct3 == 3'b000 || id_funct3 == 3'b101)));
    wire id_itype_valid =  ((id_funct3[1:0] != 2'b01) || (id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && id_funct3 == 3'b101));
 
+
    //
    // Invalid operations
 
    wire id_invalid_op = !(id_is_rtype && id_rtype_valid || id_is_itype && id_itype_valid || id_is_store && id_store_valid || id_is_load && id_load_valid 
-                        || id_is_lui || id_is_auipc);
+                        || id_is_lui || id_is_auipc || id_is_jal || id_is_jalr);
    
    wire id_fault = id_valid && id_invalid_op;
 
-   wire id_reg_write = (id_is_rtype || id_is_itype || id_is_load || id_is_auipc || id_is_lui);
+   wire id_reg_write = (id_is_rtype || id_is_itype || id_is_load || id_is_auipc || id_is_lui || id_is_jal || id_is_jalr);
    wire id_use_imm = id_is_itype;
    wire id_mem_write = id_is_store;
    wire id_mem_read = id_is_load;
    
-   wire id_use_rs1 = id_is_itype || id_is_load || id_is_store || id_is_rtype; // jalr for milestone b
+   wire id_use_rs1 = id_is_itype || id_is_load || id_is_store || id_is_rtype || id_is_jalr; // jalr for milestone b
    wire id_use_rs2 = id_is_rtype || id_is_store;  //  branching for milestone b 
 
 
@@ -163,9 +176,12 @@ module PipelinedCPU(halt, clk, rst);
    //added, used by EX for various logic & controlling, both inputs & outputs (temp mem vars)
    wire [`WORD_WIDTH-1:0] ex_imm_s;       //store address
    wire [`WORD_WIDTH-1:0] ex_imm_u;       //lui/auipc
+   wire [`WORD_WIDTH-1:0] ex_imm_jal;
    wire                   ex_is_rtype;    //aluAux gating
    wire                   ex_is_lui;      //res select
    wire                   ex_is_auipc;    //res select
+   wire                   ex_is_jal;
+   wire                   ex_is_jalr;
    wire                   ex_mem_read;    //addy select, milestone B needs this for load-use hazard??
    wire                   ex_mem_write;   //addy select, carried onto mem
    wire                   ex_fault;       //carried to WB for halt
@@ -175,12 +191,12 @@ module PipelinedCPU(halt, clk, rst);
    wire                   ex_use_rs2;
 
 
-   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2 + 32 + 32 + 6 + 12), .init(235'd0)) ID_EX (
+   PipeReg #(.width(1 + 32 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 2 + 32 + 32 + 6 + 12 + 2 + 32), .init(267'd0)) ID_EX (
       .Din({id_valid, id_pc, id_rdata1, id_rdata2, id_imm_i, id_opcode, id_rd, id_funct3, id_funct7,
-            id_reg_write, id_use_imm, id_imm_s, id_imm_u, id_is_rtype, id_is_lui, id_is_auipc, id_mem_read, 
+            id_reg_write, id_use_imm, id_imm_s, id_imm_u, id_imm_jal, id_is_rtype, id_is_lui, id_is_auipc, id_is_jal, id_is_jalr, id_mem_read, 
             id_mem_write, id_fault, id_rs1, id_rs2, id_use_rs1, id_use_rs2}),
       .Qout({ex_valid, ex_pc, ex_rdata1, ex_rdata2, ex_imm_i, ex_opcode, ex_rd, ex_funct3, ex_funct7,
-             ex_reg_write, ex_use_imm, ex_imm_s, ex_imm_u, ex_is_rtype, ex_is_lui, ex_is_auipc, ex_mem_read, 
+             ex_reg_write, ex_use_imm, ex_imm_s, ex_imm_u, ex_imm_jal, ex_is_rtype, ex_is_lui, ex_is_auipc, ex_is_jal, ex_is_jalr, ex_mem_read, 
              ex_mem_write, ex_fault, ex_rs1, ex_rs2, ex_use_rs1, ex_use_rs2}),
       .WE(~stall_ex),
       .Squash(squash_id_ex),
@@ -209,7 +225,23 @@ module PipelinedCPU(halt, clk, rst);
    assign ex_result = (ex_mem_read || ex_mem_write) ? ex_addr :
                                         ex_is_lui   ? ex_imm_u :
                                         ex_is_auipc ? ex_pc + ex_imm_u :
+                                        ex_is_jalr  ? ex_pc + 32'd4:
+                                        ex_is_jal   ? ex_pc + 32'd4: // should I forward pc_plus_4?
                                         ex_alu_out;
+   
+   //Jumps, branches
+   wire [`WORD_WIDTH-1:0] ex_pc_jal = ex_pc + ex_imm_jal;
+   wire ex_jal_valid = ex_is_jal && ex_valid;
+   wire ex_jal_misaligned = ex_jal_valid && (ex_pc_jal[1:0] != 2'b00);
+
+   wire [`WORD_WIDTH-1:0] ex_jalr_sum = ex_imm_i + ex_opA;
+   wire [`WORD_WIDTH-1:0] ex_pc_jalr = {ex_jalr_sum[31:1], 1'b0};
+   wire ex_jalr_valid = ex_is_jalr && ex_valid;
+   wire ex_jalr_misaligned = ex_jalr_valid && (ex_pc_jalr[1:0] != 2'b00);
+
+   wire ex_misaligned = ex_jal_misaligned || ex_jalr_misaligned;
+
+   wire ex_fault_any = ex_fault || ex_misaligned;
 
    ExecutionUnit EU (
       .out(ex_alu_out),
@@ -254,7 +286,7 @@ module PipelinedCPU(halt, clk, rst);
    wire [`WORD_WIDTH-1:0] mem_result;
 
    PipeReg #(.width(1 + 32 + 32 + 32 + 7 + 5 + 3 + 7 + 1 + 3 + 5), .init(128'd0)) EX_MEM (
-      .Din({ex_valid, ex_pc, ex_result, ex_store_data, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault, ex_rs2}),
+      .Din({ex_valid, ex_pc, ex_result, ex_store_data, ex_opcode, ex_rd, ex_funct3, ex_funct7, ex_reg_write, ex_mem_read, ex_mem_write, ex_fault_any, ex_rs2}),
       .Qout({mem_valid, mem_pc, mem_result, mem_store_data, mem_opcode, mem_rd, mem_funct3, mem_funct7, mem_reg_write, mem_mem_read, mem_mem_write, mem_fault, mem_rs2}),
       .WE(1'b1),
       .Squash(squash_ex_mem),
