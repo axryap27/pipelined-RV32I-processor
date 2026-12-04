@@ -113,6 +113,27 @@ def parse_manifest(manifest_path: str) -> List[Dict[str, str]]:
     return entries
 
 
+def load_student_manifests(manifest_path: str) -> List[Dict[str, str]]:
+    """
+    Load manifest_path and, if a sibling '<manifest_path>_b' exists (e.g. tests/manifest_b),
+    also load it, de-duplicating entries by test name while preserving first-seen order.
+    """
+    raw_entries = parse_manifest(manifest_path)
+    manifest_b_path = manifest_path + "_b"
+    if os.path.isfile(manifest_b_path):
+        raw_entries.extend(parse_manifest(manifest_b_path))
+
+    seen = set()
+    deduped: List[Dict[str, str]] = []
+    for entry in raw_entries:
+        name = entry["name"]
+        if name in seen:
+            continue
+        seen.add(name)
+        deduped.append(entry)
+    return deduped
+
+
 def strip_verilog_comments(src: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", src, flags=re.DOTALL)
     text = re.sub(r"//[^\n]*", "", text)
@@ -163,7 +184,7 @@ def check_iverilog() -> None:
     if not iv_path:
         print(
             "ERROR: 'iverilog' not found in PATH.\n"
-            "On the Wilkinson machines (batman.eecs.northwestern.edu), add '/vol/eecs362/iverilog-new/bin'\n"
+            "On the Wilkinson machines (brooks.wot.eecs.northwestern.edu), add '/vol/eecs362/iverilog-new/bin'\n"
             "(Icarus Verilog 11.0) to your PATH (do NOT use '/vol/eecs362/iverilog/bin', which is version 0.10.0):\n"
             "  tcsh (default): setenv PATH /vol/eecs362/iverilog-new/bin:$PATH\n"
             "  bash:           export PATH=/vol/eecs362/iverilog-new/bin:$PATH",
@@ -474,7 +495,7 @@ def run_student_cli(cfg: Dict[str, Any], lab_dir: str) -> None:
     golden_dir = os.path.join(lab_dir, cfg["golden_relpath"])
     regs_in_path = os.path.join(lab_dir, cfg["regs_in_file"])
 
-    entries = [e for e in parse_manifest(manifest_path) if e["visibility"] == "public"]
+    entries = [e for e in load_student_manifests(manifest_path) if e["visibility"] == "public"]
 
     if args.test:
         matched = [e for e in entries if e["name"] == args.test]
