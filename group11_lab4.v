@@ -142,7 +142,7 @@ module PipelinedCPU(halt, clk, rst);
    wire id_itype_valid =  ((id_funct3[1:0] != 2'b01) || (id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && id_funct3 == 3'b101));
 
    //branching validity
-   wire id_branch_valid = (id_funct3 == 3'b010 && id_funct3 == 3'b011);
+   wire id_branch_valid = !(id_funct3 == 3'b010 && id_funct3 == 3'b011);
 
 
    //
@@ -208,7 +208,7 @@ module PipelinedCPU(halt, clk, rst);
             id_reg_write, id_use_imm, id_imm_s, id_imm_u, id_imm_jal, id_imm_b, id_is_rtype, id_is_lui, id_is_auipc, id_is_jal, id_is_jalr, id_is_branch, id_mem_read, 
             id_mem_write, id_fault, id_rs1, id_rs2, id_use_rs1, id_use_rs2}),
       .Qout({ex_valid, ex_pc, ex_rdata1, ex_rdata2, ex_imm_i, ex_opcode, ex_rd, ex_funct3, ex_funct7,
-             ex_reg_write, ex_use_imm, ex_imm_s, ex_imm_u, ex_imm_jal, ex_imm_b, ex_is_rtype, ex_is_lui, ex_is_auipc, ex_is_jal, ex_is_branch, ex_is_jalr, ex_mem_read, 
+             ex_reg_write, ex_use_imm, ex_imm_s, ex_imm_u, ex_imm_jal, ex_imm_b, ex_is_rtype, ex_is_lui, ex_is_auipc, ex_is_jal, ex_is_jalr,ex_is_branch, ex_mem_read, 
              ex_mem_write, ex_fault, ex_rs1, ex_rs2, ex_use_rs1, ex_use_rs2}),
       .WE(~stall_ex),
       .Squash(squash_id_ex),
