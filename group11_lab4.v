@@ -142,7 +142,7 @@ module PipelinedCPU(halt, clk, rst);
    wire id_itype_valid =  ((id_funct3[1:0] != 2'b01) || (id_funct7 == 7'b0000000) || (id_funct7 == 7'b0100000 && id_funct3 == 3'b101));
 
    //branching validity
-   wire id_branch_valid = !(id_funct3 == 3'b010 && id_funct3 == 3'b011);
+   wire id_branch_valid = !(id_funct3 == 3'b010 || id_funct3 == 3'b011);
 
 
    //
